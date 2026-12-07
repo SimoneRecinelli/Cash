@@ -93,6 +93,7 @@ function init() {
       q.push(sql`ALTER TABLE recurring ADD COLUMN IF NOT EXISTS flex boolean NOT NULL DEFAULT false`);
       q.push(sql`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS dinner boolean`);
       q.push(sql`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS refund boolean NOT NULL DEFAULT false`);
+      q.push(sql`ALTER TABLE transactions ADD COLUMN IF NOT EXISTS refunded_at timestamptz`);
       q.push(sql`ALTER TABLE recurring ADD COLUMN IF NOT EXISTS installment boolean NOT NULL DEFAULT false`);
       q.push(sql`CREATE TABLE IF NOT EXISTS inbox (
         id serial PRIMARY KEY,

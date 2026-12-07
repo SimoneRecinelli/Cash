@@ -1,5 +1,5 @@
 import { handler, diffDays } from './_lib.js';
-import { loadSummary, inboxList } from './_load.js';
+import { loadSummary, inboxList, refundList } from './_load.js';
 
 export default handler(async (req, res) => {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Metodo non consentito' });
@@ -23,6 +23,7 @@ export default handler(async (req, res) => {
   res.status(200).json({
     ...result,
     inbox: await inboxList(sql),
+    refunds: await refundList(sql),
     history,
     balanceCheck: { last: s.balance_date, daysSince: since, due: result.balance !== null && since !== null && since >= 7, recent: checks },
   });

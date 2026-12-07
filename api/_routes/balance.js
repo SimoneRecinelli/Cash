@@ -12,10 +12,11 @@ export default handler(async (req, res) => {
   const actual = Number(b.actual);
   if (!Number.isFinite(actual) || Math.abs(actual) > 100_000_000) return res.status(400).json({ error: 'Saldo non valido' });
 
-  const { sql, result } = await loadSummary();
+  const { sql, result, refundAdj } = await loadSummary();
   if (result.balance === null) return res.status(409).json({ error: 'Prima inserisci il saldo dalle impostazioni' });
 
-  const expected = Math.round(result.balance * 100) / 100;
+  // Soldi usciti per spese da farsi rimborsare e non ancora tornati (o rientrati dopo il saldo) non sono nel saldo stimato
+  const expected = Math.round((result.balance + refundAdj) * 100) / 100;
   const real = Math.round(actual * 100) / 100;
   const diff = Math.round((real - expected) * 100) / 100;
   await sql`INSERT INTO balance_checks (expected, actual, diff) VALUES (${expected}, ${real}, ${diff})`;

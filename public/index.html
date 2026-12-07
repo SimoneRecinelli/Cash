@@ -320,6 +320,10 @@ details.how .hb .r.tot { font-weight: 700; border-top: 2px solid var(--line); }
       <h2>Per categoria</h2>
       <div class="card" id="cats"></div>
     </div>
+    <div id="refWrap" hidden>
+      <h2>Rimborsi</h2>
+      <div class="card" id="refList"></div>
+    </div>
     <h2>Movimenti</h2>
     <div class="card" id="list"><div class="empty">Caricamento…</div></div>
   </section>
@@ -707,6 +711,8 @@ function render(d) {
   $('#catsWrap').hidden = !cats.length;
   renderPie(cats, t.spent);
 
+  renderRefunds(d.refunds || []);
+
   // movimenti
   const list = $('#list');
   if (!d.transactions.length) {
@@ -922,6 +928,28 @@ async function loadExplained(prefix, act) {
 
 let editTx = null, inboxSel = null;
 let wishItems = [], wishSel = null, wishEditId = null, wishPrio = 2;
+// Spese che ti ridanno: da incassare e già rimborsate
+function renderRefunds(items) {
+  $('#refWrap').hidden = !items.length;
+  if (!items.length) return;
+  const pend = items.filter((x) => !x.refunded);
+  const tot = pend.reduce((a, x) => a + x.amount, 0);
+  const row = (x) => `<div class="tx refrow" data-id="${x.id}">
+    <span class="mid"><div class="t1">${esc(x.note || x.category)}</div>
+    <div class="t2">${esc(dayLabel(x.date))}${x.refunded ? ' · rimborsata il ' + esc(dayLabel(x.refunded)) : ''}</div></span>
+    <span class="amt num">${eur.format(x.amount)}</span>
+    <button class="refbtn ${x.refunded ? 'done' : ''}" data-id="${x.id}" data-to="${x.refunded ? 'false' : 'true'}">${x.refunded ? 'Annulla' : 'Rimborsata'}</button></div>`;
+  $('#refList').innerHTML = `<div class="hint" style="margin:0 2px 8px">${pend.length
+    ? `Da incassare: <b class="num">${eur.format(tot)}</b> (${pend.length}). Non li conto nei soldi liberi: quando te li ridanno, tocca “Rimborsata”.`
+    : 'Niente da incassare: tutto rimborsato.'}</div>
+    ${pend.map(row).join('')}${items.length > pend.length ? `<details class="refdone"><summary>Già rimborsate (${items.length - pend.length})</summary>${items.filter((x) => x.refunded).map(row).join('')}</details>` : ''}`;
+}
+$('#refList').addEventListener('click', async (e) => {
+  const b = e.target.closest('.refbtn'); if (!b) return;
+  b.disabled = true;
+  try { await api('transactions?id=' + b.dataset.id, { method: 'PUT', body: JSON.stringify({ refunded: b.dataset.to === 'true' }) }); toast(b.dataset.to === 'true' ? 'Segnata come rimborsata' : 'Di nuovo da incassare'); load(); }
+  catch (err) { b.disabled = false; alert(err.message); }
+});
 $('#list').addEventListener('click', (e) => {
   const b = e.target.closest('.tx'); if (!b) return;
   const x = data.transactions.find((t) => String(t.id) === b.dataset.id); if (!x) return;

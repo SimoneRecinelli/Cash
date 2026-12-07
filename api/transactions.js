@@ -51,6 +51,13 @@ export default handler(async (req, res) => {
       const r = await sql`UPDATE transactions SET dinner = ${b.dinner} WHERE id = ${id} RETURNING id`;
       return r.length ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'Movimento non trovato' });
     }
+    // "Rimborsato" / "da incassare" per una spesa segnata come da farsi rimborsare
+    if (Object.keys(b).length === 1 && 'refunded' in b) {
+      if (typeof b.refunded !== 'boolean') return res.status(400).json({ error: 'Valore non valido' });
+      const r = await sql`UPDATE transactions SET refunded_at = ${b.refunded ? new Date().toISOString() : null}
+        WHERE id = ${id} AND refund AND type = 'expense' RETURNING id`;
+      return r.length ? res.status(200).json({ ok: true }) : res.status(404).json({ error: 'Spesa da rimborsare non trovata' });
+    }
     const amount = Number(b.amount);
     const category = String(b.category || 'Altro').trim().slice(0, 40) || 'Altro';
     const note = String(b.note || '').trim().slice(0, 200);
