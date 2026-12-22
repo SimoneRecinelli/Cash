@@ -75,7 +75,23 @@ export function computeSummary({ s, today, transactions, recurring, bonuses, del
     const item = { id: r.id, name: r.name, amount: r.amount, day: r.day, match: r.match, starts: r.starts, until: r.until, flex, installment: !!r.installment };
     // A giorno variabile: nessuna data prevista, vale per tutto il periodo (ai fini delle date: ultimo giorno)
     const dueNow = flex ? addDaysStr(p.end, -1) : dueInPeriod(r.day, p.start, p.end);
-    if ((r.starts && dueNow < r.starts) || (r.until && dueNow > r.until)) {
+    // Pagamento fatto prima della data di inizio (es. ultima seduta prima della pausa): lo riconosco comunque
+    const early = r.starts && dueNow < r.starts && !(r.until && dueNow > r.until);
+    const findMatch = () => {
+      const keys = (r.match || r.name).toLowerCase().split('|').map((k) => k.trim()).filter(Boolean);
+      const tol = Math.max(5, r.amount * 0.3);
+      let best = null;
+      for (const x of transactions) {
+        if (x.type !== 'expense' || used.has(x.id)) continue;
+        const hay = `${x.note} ${x.category}`.toLowerCase();
+        if (!keys.some((k) => hay.includes(k))) continue;
+        const diff = Math.abs(x.amount - r.amount);
+        if (diff <= tol && (!best || diff < best.diff)) best = { x, diff };
+      }
+      return best;
+    };
+    const earlyBest = early ? findMatch() : null;
+    if (((r.starts && dueNow < r.starts) || (r.until && dueNow > r.until)) && !earlyBest) {
       // Non cade in questo periodo: se deve ancora iniziare la mostro come programmata
       if (r.starts && r.starts > p.start) {
         rec.push({ ...item, due: nextOccurrence(r.day, r.starts), status: 'scheduled', overdue: false, paid: null });
@@ -87,17 +103,7 @@ export function computeSummary({ s, today, transactions, recurring, bonuses, del
       rec.push({ ...item, due: nextOccurrence(r.day, s0), status: 'scheduled', overdue: false, paid: null });
       continue;
     }
-    // Più parole alternative separate da "|" (es. "paypal|backmarket"): basta che compaia una
-    const keys = (r.match || r.name).toLowerCase().split('|').map((k) => k.trim()).filter(Boolean);
-    const tol = Math.max(5, r.amount * 0.3);
-    let best = null;
-    for (const x of transactions) {
-      if (x.type !== 'expense' || used.has(x.id)) continue;
-      const hay = `${x.note} ${x.category}`.toLowerCase();
-      if (!keys.some((k) => hay.includes(k))) continue;
-      const diff = Math.abs(x.amount - r.amount);
-      if (diff <= tol && (!best || diff < best.diff)) best = { x, diff };
-    }
+    const best = earlyBest || findMatch();
     if (best) {
       used.add(best.x.id);
       recOf.set(best.x.id, r.name);

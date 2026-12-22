@@ -381,3 +381,16 @@ test('ricorrente con più parole alternative ("paypal|backmarket") si riconosce 
   const rec = r.recurring.find((x) => x.id === 9);
   assert.equal(rec.status, 'verified');
 });
+
+test('ricorrente flex con ripartenza futura: il pagamento già fatto nel periodo viene riconosciuto e non pesa sui soldi liberi', () => {
+  const base = fixture({ today: '2026-11-12' });
+  const nutri = (starts) => base.recurring.map((x) => (x.name === 'Nutri' ? { ...x, starts, match: 'lattanzi', flex: true } : x));
+  const tx = [{ type: 'expense', amount: 50, category: 'Salute', note: 'LATTANZI MYRKO', date: '2026-11-12' }];
+  const a = computeSummary(input({ ...withTx(base, tx), recurring: nutri(null) }));
+  const b = computeSummary(input({ ...withTx(base, tx), recurring: nutri('2027-02-08') }));
+  assert.equal(b.recurring.find((x) => x.name === 'Nutri').status, 'verified');
+  assert.ok(b.totals.remaining >= a.totals.remaining - 0.01, 'il pagamento fatto non scala dai soldi liberi');
+  // e la voce di gennaio non viene più riservata
+  const ga = goalOf(a, '2027-01-31'), gb = goalOf(b, '2027-01-31');
+  assert.ok(gb.spendable > ga.spendable + 40);
+});
