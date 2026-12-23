@@ -677,7 +677,7 @@ let openGoals = null, moreGoals = false;
 // In vista i prossimi due obiettivi e quello più stretto; gli altri dentro "Altri obiettivi"
 function packGoals(goals, card) {
   const live = goals.filter((g) => !g.expired);
-  const top = goals.length <= 4 ? goals : goals.filter((g) => g.expired || g.binding || !g.feasible || live.indexOf(g) < 2);
+  const top = goals.length <= 4 ? goals : goals.filter((g) => g.expired || g.binding || SimCore.room(g) < 0 || live.indexOf(g) < 2);
   const rest = goals.filter((g) => !top.includes(g));
   return top.map(card).join('') + (rest.length ? `<details class="moreg"${moreGoals ? ' open' : ''}><summary>${rest.length === 1 ? 'Un altro obiettivo' : `Altri ${rest.length} obiettivi`}<span>fino a ${eur0.format(Math.max(...rest.map((g) => g.amount)))}</span></summary>${rest.map(card).join('')}</details>` : '');
 }
@@ -765,12 +765,12 @@ function render(d) {
       const piu = g.bonus > 0 ? ` + mensilità extra ${eur0.format(g.bonus)}` : '';
       const txt = g.expired
         ? `La data è passata. Sul conto dovresti avere ${m(d.balance)}.`
-        : g.feasible
-          ? `Da qui alla data entrano circa ${m(g.income)} (${sal}${piu}). Tolte spese fisse${g.habit > 0 ? ' e cene' : ''} e la cifra da mettere da parte, puoi spendere ancora circa ${m(g.spendable)} in tutto, fino al ${full(g.date)}.`
-          : `Così non ci arrivi: mancano ≈ ${m(-g.spendable)} anche spendendo zero. Sposta la data più avanti o abbassa la cifra.`;
-      const mg = g.expired ? null : g.spendable - (g.margin || 0);
-      const pill = g.expired ? '<span class="pill">Scaduto</span>' : !g.feasible ? '<span class="pill late">Non ci arrivi</span>' : g.binding && d.goals.length > 1 ? '<span class="pill guide">Il più stretto</span>' : '<span class="pill ok">Ci arrivi</span>';
-      return `<details class="goal${!g.expired && !g.feasible ? ' bad' : ''}" data-id="${g.id}"${openGoals.has(String(g.id)) ? ' open' : ''}>
+        : SimCore.room(g) >= 0
+          ? `Da qui alla data entrano circa ${m(g.income)} (${sal}${piu}). Tolte spese fisse${g.habit > 0 ? ' e cene' : ''} e la cifra da mettere da parte, puoi spendere ancora circa ${m(SimCore.room(g))} in tutto. Conto solo quello che cade entro il ${full(g.date)}: gli addebiti dei giorni dopo pesano sull’obiettivo successivo.`
+          : `Così non ci arrivi: mancano ≈ ${m(-SimCore.room(g))} anche spendendo zero. Sposta la data più avanti o abbassa la cifra.`;
+      const mg = g.expired ? null : SimCore.room(g) - (g.margin || 0);
+      const pill = g.expired ? '<span class="pill">Scaduto</span>' : SimCore.room(g) < 0 ? '<span class="pill late">Non ci arrivi</span>' : g.binding && d.goals.length > 1 ? '<span class="pill guide">Il più stretto</span>' : '<span class="pill ok">Ci arrivi</span>';
+      return `<details class="goal${!g.expired && SimCore.room(g) < 0 ? ' bad' : ''}" data-id="${g.id}"${openGoals.has(String(g.id)) ? ' open' : ''}>
         <summary><span class="gs-main"><b>${eur0.format(g.amount)}</b><span class="gs-sub">entro ${full(g.date)}</span></span>
           <span class="gs-right">${pill}${mg === null ? '' : `<span class="gs-margin">${mg < 0 ? 'mancano ' + eur0.format(-mg) : 'puoi spendere ' + eur0.format(mg)}</span>`}</span></summary>
         <div class="gbody">
@@ -789,28 +789,30 @@ function render(d) {
   $('#homeGoal').hidden = !hg;
   if (hg) {
     const hp = Math.max(0, Math.min(100, (d.balance / hg.amount) * 100));
-    const hm = hg.spendable - (hg.margin || 0);
+    const hm = SimCore.room(hg) - (hg.margin || 0);
     $('#homeGoal').innerHTML = `<div class="k">${d.goals.length > 1 ? 'Il prossimo obiettivo (quello più stretto)' : 'Il tuo obiettivo'}</div>
       <div class="t"><b>${eur0.format(hg.amount)}</b><span class="muted">entro ${full(hg.date)}</span></div>
       <div class="bar"><i style="width:${hp}%"></i></div>
-      <div class="s">Sul conto ${m(d.balance)} · ${hg.feasible ? `fino al ${full(hg.date)} puoi spendere ancora ${m(Math.max(0, hm))}` : `<b style="color:var(--bad)">così non ci arrivi</b>`}${d.goals.length > 1 ? ` · ${d.goals.length} obiettivi` : ''}</div>`;
+      <div class="s">Sul conto ${m(d.balance)} · ${SimCore.room(hg) >= 0 ? `fino al ${full(hg.date)} puoi spendere ancora ${m(Math.max(0, hm))}` : `<b style="color:var(--bad)">così non ci arrivi</b>`}${d.goals.length > 1 ? ` · ${d.goals.length} obiettivi` : ''}</div>`;
   }
 
   const how = $('#homeHow');
-  how.hidden = !hg || !hg.feasible;
-  if (hg && hg.feasible) {
-    const free = hg.spendable - (hg.margin || 0), L = hg.perDay > 0 ? Math.round(hg.budget / hg.perDay) : 0;
+  how.hidden = !hg || SimCore.room(hg) < 0;
+  if (hg && SimCore.room(hg) >= 0) {
+    const free = SimCore.room(hg) - (hg.margin || 0), sf = hg.spentFree || 0, ex = hg.extraIn || 0, L = hg.perDay > 0 ? Math.round(hg.budget / hg.perDay) : 0;
     const row = (k, v, cls = '') => `<div class="r ${cls}"><span>${k}</span><span class="num">${v}</span></div>`;
     how.innerHTML = `<summary>Come faccio questi conti?</summary><div class="hb">
       <p>Parto dai soldi che hai, aggiungo gli stipendi in arrivo e tolgo tutto quello che è già previsto. Quello che resta, ${eur0.format(Math.max(0, free))}, è quanto puoi spendere fino al ${full(hg.date)} per le cose <b>non previste</b> (spesa, benzina, regali, sfizi) e arrivare comunque a ${eur0.format(hg.amount)}. Spese fisse e cene sono già tolte: non devi toglierle tu.</p>
-      ${row('Soldi sul conto all’ultimo stipendio', eur0.format(hg.spendable + hg.amount - hg.income + hg.recurring + hg.habit))}
+      ${row(hg.since && hg.since > p.start ? 'Soldi sul conto al controllo del ' + shortDate(hg.since) : 'Soldi sul conto all’ultimo stipendio', eur0.format(hg.spendable + hg.amount - hg.income + hg.recurring + hg.habit))}
       ${row('+ Entrate fino alla data (stipendi' + (hg.bonus > 0 ? ' e mensilità extra' : '') + ')', '+' + eur0.format(hg.income))}
       ${row('− Spese ricorrenti fino alla data', '−' + eur0.format(hg.recurring))}
       ${hg.habit > 0 ? row('− Cene del sabato previste', '−' + eur0.format(hg.habit)) : ''}
       ${row('− Il tuo obiettivo', '−' + eur0.format(hg.amount))}
       ${hg.margin > 0 ? row('− Riserva da non toccare', '−' + eur0.format(hg.margin)) : ''}
-      ${row('= Puoi spendere', eur0.format(Math.max(0, free)), 'tot')}
-      <p style="margin-top:12px">${L > 0 ? `Spalmato sui ${hg.days} giorni fino alla data fa ≈ ${eur.format(hg.perDay)} al giorno: per i ${L} giorni fino al prossimo stipendio sono ≈ ${eur0.format(hg.budget)}, che con le cene fanno la cifra grande in alto. ` : ''}Se spendi di meno, il prossimo stipendio avrai di più; se spendi di più, avrai di meno.</p></div>`;
+      ${ex > 0 ? row('+ Entrate extra', '+' + eur0.format(ex)) : ''}
+      ${sf > 0 ? row('− Spese libere già fatte', '−' + eur0.format(sf)) : ''}
+      ${row('= Puoi ancora spendere', eur0.format(Math.max(0, free)), 'tot')}
+      <p style="margin-top:12px">${L > 0 ? `Spalmato sui ${hg.days} giorni fino alla data la cifra di partenza fa ≈ ${eur.format(hg.perDay)} al giorno: per i ${L} giorni fino al prossimo stipendio sono ≈ ${eur0.format(hg.budget)}${ex > 0 ? `, più ${eur0.format(ex)} di entrate extra` : ''}${sf > 0 ? `, meno ${eur0.format(sf)} già spesi` : ''}: è la cifra grande in alto${t.habitLeft > 0 ? ', insieme alle cene' : ''}. ` : ''}Se spendi di meno, il prossimo stipendio avrai di più; se spendi di più, avrai di meno.</p></div>`;
   }
 
   // home: prossimi addebiti e accrediti

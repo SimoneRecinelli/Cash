@@ -13,6 +13,9 @@
     return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
   }
 
+  // Quanto resta da spendere da adesso per un obiettivo (con dati vecchi in cache: la cifra di partenza)
+  const room = (x) => (x.left === undefined ? x.spendable : x.left);
+
   // Costo di un acquisto (prezzo in n rate dal giorno start) su ogni obiettivo ancora aperto
   function plan(data, price, n, start) {
     const goals = data.goals.filter((g) => !g.expired);
@@ -21,7 +24,7 @@
     const margin = (data.settings && data.settings.margin) || 0;
     const rows = goals.map((g) => {
       const cost = q * dates.filter((x) => x <= g.date).length;
-      const before = g.spendable - margin;
+      const before = room(g) - margin;
       return { g, cost, before, after: before - cost };
     });
     const worst = rows.length ? rows.reduce((a, r) => (r.after < a.after ? r : a), rows[0]) : null;
@@ -42,7 +45,7 @@
     const alt = {};
     if (hasGoals) {
       const goals = p.rows.map((r) => r.g);
-      alt.maxNow = Math.max(0, Math.min(...goals.map((g) => g.spendable - p.margin)));
+      alt.maxNow = Math.max(0, Math.min(...goals.map((g) => room(g) - p.margin)));
       if (level === 'no') {
         // prima data utile: ogni prossimo stipendio oppure il giorno dopo la scadenza di un obiettivo
         const lastG = goals[goals.length - 1].date;
@@ -91,7 +94,7 @@
       for (const s of starts) {
         const ds = datesOf(s);
         const worst = goals.length
-          ? Math.min(...goals.map((g) => g.spendable - margin - costOn(g) - costFor(ds, (d) => d <= g.date)))
+          ? Math.min(...goals.map((g) => room(g) - margin - costOn(g) - costFor(ds, (d) => d <= g.date)))
           : Infinity;
         const nowCost = nowCostOf() + costFor(ds, (d) => d < periodEnd);
         if (worst >= 0 && nowCost <= rem) { chosen = { s, ds, worst }; break; }
@@ -135,10 +138,10 @@
         for (const s of cands) {
           const ds = parts.map((x) => Array.from({ length: x.n }, (_, k) => addMonthsStr(s, k)));
           const costFor = (test) => parts.reduce((t, x, i) => t + x.q * ds[i].filter(test).length, 0);
-          const worst = goals.length ? Math.min(...goals.map((x) => x.spendable - margin - costFor((d) => d <= x.date))) : Infinity;
+          const worst = goals.length ? Math.min(...goals.map((x) => room(x) - margin - costFor((d) => d <= x.date))) : Infinity;
           if (worst >= 0 && costFor((d) => d < periodEnd) <= rem) {
             // spazio che resta sugli obiettivi toccati dalle rate (quelli che le rate non raggiungono non cambiano)
-            const hit = goals.map((x) => ({ x, c: costFor((d) => d <= x.date) })).filter((o) => o.c > 0).map((o) => o.x.spendable - margin - o.c);
+            const hit = goals.map((x) => ({ x, c: costFor((d) => d <= x.date) })).filter((o) => o.c > 0).map((o) => room(o.x) - margin - o.c);
             cells[it.id] = { ok: true, start: s, slack: hit.length ? Math.min(...hit) : null };
             break;
           }
@@ -149,5 +152,5 @@
     return { items: items.map((it) => ({ id: it.id, name: it.name })), rows };
   }
 
-  g.SimCore = { addMonthsStr, addDaysISO, plan, analyse, schedule, monthGrid };
+  g.SimCore = { addMonthsStr, addDaysISO, plan, analyse, schedule, monthGrid, room };
 })(typeof window !== 'undefined' ? window : globalThis);

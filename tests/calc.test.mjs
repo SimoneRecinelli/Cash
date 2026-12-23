@@ -392,5 +392,16 @@ test('ricorrente flex con ripartenza futura: il pagamento già fatto nel periodo
   assert.ok(b.totals.remaining >= a.totals.remaining - 0.01, 'il pagamento fatto non scala dai soldi liberi');
   // e la voce di gennaio non viene più riservata
   const ga = goalOf(a, '2027-01-31'), gb = goalOf(b, '2027-01-31');
-  assert.ok(gb.spendable > ga.spendable + 40);
+  assert.ok(gb.spendable > ga.spendable + 30);
+  // ...ma il pagamento fatto resta contato: a dicembre cambia solo la voce di dicembre, mai due
+  const da = goalOf(a, '2026-12-31'), db2 = goalOf(b, '2026-12-31');
+  assert.ok(db2.recurring >= 50 && da.recurring - db2.recurring <= 50.01, 'il pagamento già fatto è tra le ricorrenti');
+});
+
+test('quanto resta da adesso = saldo di oggi + entrate − previsto − obiettivo, anche con spese già fatte', () => {
+  const f = withTx(fixture({ today: '2026-11-12' }), [{ type: 'expense', amount: 70, category: 'Shopping', note: 'X', date: '2026-11-12' }]);
+  const r0 = computeSummary(input(fixture({ today: '2026-11-12' }))), r = computeSummary(input(f));
+  const g0 = goalOf(r0, '2026-12-31'), g = goalOf(r, '2026-12-31');
+  approx(g.spendable, g0.spendable, 'cifra di partenza invariata');
+  approx(g0.left - g.left, 70, 'ogni spesa libera riduce il resto 1:1');
 });

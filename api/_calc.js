@@ -68,6 +68,7 @@ export function computeSummary({ s, today, transactions, recurring, bonuses, del
   const used = new Set();
   const recOf = new Map(); // movimento → nome della ricorrente che conferma
   const matched = [];
+  let earlyPaid = 0; // pagate in questo periodo ma con data di inizio futura: le scadenze previste non le contano
   const rec = [];
   for (const r of recurring) {
     if (r.until && r.until < p.start) continue; // conclusa
@@ -107,6 +108,7 @@ export function computeSummary({ s, today, transactions, recurring, bonuses, del
     if (best) {
       used.add(best.x.id);
       recOf.set(best.x.id, r.name);
+      if (earlyBest && (!entry || best.x.fresh)) earlyPaid += best.x.amount;
       matched.push({ amount: best.x.amount, date: best.x.date, inWin: !entry || best.x.fresh });
     }
     rec.push({
@@ -134,13 +136,15 @@ export function computeSummary({ s, today, transactions, recurring, bonuses, del
   };
   const countsAsDinner = (x) => { const st = dinnerState(x); return st === 'yes' || (st === 'ask' && x.category === 'Ristoranti'); };
   const dinnerSpend = weekly > 0 ? win.filter(countsAsDinner) : win.filter((x) => x.type === 'expense' && x.category === 'Ristoranti');
+  // Quota di un sabato: se è già passato vale quello che hai speso davvero
+  const satQuota = (d) => (d < today ? Math.min(weekly, sum(dinnerSpend.filter((x) => x.date === d), (x) => x.amount)) : weekly);
   let curHabit;
   if (leftSet) curHabit = s.habit_left;
   else if (weekly > 0) {
     curHabit = 0;
     for (let d = s0; d < p.end; d = addDaysStr(d, 1)) {
       if (!isSat(d)) continue;
-      curHabit += d < today ? Math.min(weekly, sum(dinnerSpend.filter((x) => x.date === d), (x) => x.amount)) : weekly;
+      curHabit += satQuota(d);
     }
   } else curHabit = habit * frac;
   const habitSpent = Math.min(curHabit, sum(dinnerSpend, (x) => x.amount));
@@ -158,6 +162,7 @@ export function computeSummary({ s, today, transactions, recurring, bonuses, del
     const paidRec = sum(matched.filter((m) => m.inWin), (m) => m.amount);
     spentBar = spent - paidRec - habitSpent;
     const lp = Math.max(1, diffDays(s0, p.end));
+    const satsTo = (D1) => { let t = 0; for (let d = s0; d < D1; d = addDaysStr(d, 1)) if (isSat(d)) t += satQuota(d); return t; };
     // Cosa entra e cosa esce tra l'inizio finestra e la data D → saldo previsto a D (senza spese libere)
     const proj = (D) => {
       const futBonus = sum(bonuses, (b) => b.amount * yearlyDates(b.month, b.day, afterB, D).length);
@@ -174,10 +179,10 @@ export function computeSummary({ s, today, transactions, recurring, bonuses, del
           n += q.start <= from ? 1 : Math.min(1, diffDays(q.start, to) / diffDays(q.start, q.end));
         }
         return r.amount * n;
-      });
+      }) + earlyPaid;
       const D1 = addDaysStr(D, 1); // le cene del giorno D contano
       const habitTotal = D <= p.end
-        ? (weekly > 0 && !leftSet ? weekly * satCount(s0, D1) : curHabit * (diffDays(s0, D) / Math.max(1, diffDays(s0, p.end))))
+        ? (weekly > 0 && !leftSet ? satsTo(D1) : curHabit * (diffDays(s0, D) / Math.max(1, diffDays(s0, p.end))))
         : curHabit + (weekly > 0 ? weekly * satCount(p.end, D1) : habit * habitMonths(p.end, D));
       return { futBonus, futureIncome, recurringTotal, habitTotal, end: base + futureIncome - recurringTotal - habitTotal };
     };
@@ -191,7 +196,8 @@ export function computeSummary({ s, today, transactions, recurring, bonuses, del
       const perDay = (A - (s.margin || 0)) / n; // il margine di sicurezza resta fuori dal budget
       return {
         id: g.id, amount: g.amount, date: D, balance, expired: false,
-        feasible: A >= 0, spendable: A, perDay, income: futureIncome, bonus: futBonus,
+        // left: quanto resta da spendere DA ADESSO (A è la cifra di partenza, prima delle spese libere già fatte)
+        feasible: A >= 0, spendable: A, left: A + extra - spentBar, spentFree: spentBar, extraIn: extra, since: s0, perDay, income: futureIncome, bonus: futBonus,
         paydays, days: n, need: g.amount - base, recurring: recurringTotal, habit: habitTotal, budget: perDay * L, margin: s.margin || 0,
       };
     });
@@ -199,7 +205,7 @@ export function computeSummary({ s, today, transactions, recurring, bonuses, del
     const last = active[active.length - 1].date;
     const dates = new Set([...salaryDates(s0, last, s.salary_day), ...active.map((g) => g.date)]);
     for (const b of bonuses) for (const d of yearlyDates(b.month, b.day, afterB, last)) dates.add(d);
-    projection = [{ date: today, balance }, ...[...dates].sort().filter((d) => d > today).map((d) => ({ date: d, balance: proj(d).end }))];
+    projection = [{ date: today, balance }, ...[...dates].sort().filter((d) => d > today).map((d) => ({ date: d, balance: proj(d).end + extra - spentBar }))];
     // L'obiettivo che stringe di più decide il budget del periodo
     const bind = goals.reduce((m, g) => (g.budget < m.budget ? g : m), goals[0]);
     bind.binding = true;
