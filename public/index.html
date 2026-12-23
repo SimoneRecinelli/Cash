@@ -293,6 +293,7 @@ details.how .hb .r.tot { font-weight: 700; border-top: 2px solid var(--line); }
       <div class="label" id="heroLabel">Ti restano da spendere</div>
       <div class="big num" id="remaining">–</div>
       <div class="sub" id="heroSub"></div>
+      <div class="sub" id="heroGoal" hidden></div>
       <div class="bar"><i id="barFill"></i></div>
       <div class="stats">
         <div class="stat"><div class="k">Entrate</div><div class="v num" id="stIncome">–</div></div>
@@ -705,6 +706,13 @@ function render(d) {
       ? `<b class="num">${eur0.format(t.remaining)}</b> liberi + <b class="num">${eur0.format(hl)}</b> per le cene del sabato · ${days}`
       : `più <b class="num">${eur0.format(hl)}</b> già riservati per le cene · ${days}`)
     : days;
+  // A quale obiettivo serve questa cifra e quanto è il massimo fino a quella data
+  const bg = d.goal && !d.goal.expired ? d.goal : null, top = bg ? SimCore.room(bg) - (bg.margin || 0) : -1;
+  $('#heroGoal').hidden = top < 0;
+  if (top >= 0) {
+    const when = new Date(bg.date + 'T12:00:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'long' });
+    $('#heroGoal').innerHTML = `Per arrivare a <b class="num">${eur0.format(bg.amount)}</b> il ${when} · massimo <b class="num">${eur0.format(top)}</b> fino ad allora`;
+  }
 
   const pct = t.budget > 0 ? Math.min(100, (t.spentBar / t.budget) * 100) : (t.spentBar > 0 ? 100 : 0);
   const fill = $('#barFill');
@@ -789,11 +797,10 @@ function render(d) {
   $('#homeGoal').hidden = !hg;
   if (hg) {
     const hp = Math.max(0, Math.min(100, (d.balance / hg.amount) * 100));
-    const hm = SimCore.room(hg) - (hg.margin || 0);
     $('#homeGoal').innerHTML = `<div class="k">${d.goals.length > 1 ? 'Il prossimo obiettivo (quello più stretto)' : 'Il tuo obiettivo'}</div>
       <div class="t"><b>${eur0.format(hg.amount)}</b><span class="muted">entro ${full(hg.date)}</span></div>
       <div class="bar"><i style="width:${hp}%"></i></div>
-      <div class="s">Sul conto ${m(d.balance)} · ${SimCore.room(hg) >= 0 ? `fino al ${full(hg.date)} puoi spendere ancora ${m(Math.max(0, hm))}` : `<b style="color:var(--bad)">così non ci arrivi</b>`}${d.goals.length > 1 ? ` · ${d.goals.length} obiettivi` : ''}</div>`;
+      <div class="s">Sul conto ${m(d.balance)} · ${SimCore.room(hg) >= 0 ? (hg.amount > d.balance ? `mancano ${m(hg.amount - d.balance)}` : 'cifra già raggiunta, da mantenere fino alla data') : `<b style="color:var(--bad)">così non ci arrivi</b>`}${d.goals.length > 1 ? ` · ${d.goals.length} obiettivi` : ''}</div>`;
   }
 
   const how = $('#homeHow');
