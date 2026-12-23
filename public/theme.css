@@ -240,3 +240,12 @@ header a { border-radius: 14px; }
 .fab[hidden] { display: none; }
 .fab svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 #inboxWrap { margin-bottom: 18px; }
+
+/* Titolo e × dei fogli: barra che resta in vista anche scorrendo */
+.sheet:has(> .sheethd) { padding-top: 0; }
+.sheethd { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 -18px 6px; padding: 24px 18px 10px; background: var(--card); }
+.sheethd h3 { margin: 0; min-width: 0; }
+.sheet::before { z-index: 4; }
+.sheetx { flex: none; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--track); color: var(--ink); cursor: pointer; }
+.sheetx svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }

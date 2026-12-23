@@ -622,6 +622,12 @@ function closeSheets() {
   $('#backdrop').hidden = true;
 }
 $('#backdrop').addEventListener('click', () => { if ($('#keySheet').hidden) closeSheets(); });
+// Tasto × sempre visibile in alto in ogni foglio (tranne quello di accesso)
+document.querySelectorAll('.sheet:not(#keySheet)').forEach((s) => {
+  const hd = document.createElement('div'); hd.className = 'sheethd';
+  const h = s.querySelector('h3'); h.before(hd); hd.append(h);
+  hd.insertAdjacentHTML('beforeend', '<button class="sheetx" data-close aria-label="Chiudi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>');
+});
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeSheets));
 
 function toast(msg, act) {
